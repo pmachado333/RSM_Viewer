@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RSM Viewer - Compare Simulation Run Summaries</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-2: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-2: #22d3ee;
+    --border: #475569;
+    --color-a: #38bdf8;
+    --color-b: #fb923c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--bg); color: var(--text); }
+  header {
+    background: linear-gradient(135deg, #0f172a, #1e3a8a);
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  header .subtitle { color: var(--muted); font-size: 12px; }
+  .file-loaders { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .file-slot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .file-slot.a { border-left: 4px solid var(--color-a); }
+  .file-slot.b { border-left: 4px solid var(--color-b); }
+  .file-slot .label { font-weight: 600; }
+  .file-slot.a .label { color: var(--color-a); }
+  .file-slot.b .label { color: var(--color-b); }
+  .file-slot input[type=file] { display: none; }
+  .file-slot .name { color: var(--muted); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .btn {
+    background: var(--accent);
+    color: #0f172a;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 12px;
+    transition: background 0.15s;
+  }
+  .btn:hover { background: var(--accent-2); }
+  .btn.secondary { background: var(--panel-2); color: var(--text); }
+  .btn.secondary:hover { background: var(--border); }
+  .btn.tiny { padding: 3px 8px; font-size: 11px; }
+  .layout {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    height: calc(100vh - 110px);
+  }
+  aside {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .group-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: var(--muted);
+    margin: 4px 0 0 0;
+  }
+  .filter-row { display: flex; gap: 6px; }
+  .filter-row input, .filter-row select {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 5px 7px;
+    font-size: 12px;
+    flex: 1;
+  }
+  .filter-row input:focus, .filter-row select:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+  .var-list {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    flex: 1;
+    overflow-y: auto;
+    min-height: 200px;
+  }
+  .var-item {
+    display: flex;
+    align-items: center;
+    padding: 5px 8px;
+    border-bottom: 1px solid #1e293b;
+    cursor: pointer;
+    font-size: 12px;
+    user-select: none;
+    gap: 4px;
+  }
+  .var-item:hover { background: #1e293b; }
+  .var-item.active { background: #1e40af; color: #fff; }
+  .var-item input[type=checkbox] { margin-right: 6px; }
+  .var-item .var-name { font-weight: 600; flex: 1; }
+  .var-item .var-scope { color: var(--muted); font-size: 11px; }
+  .var-item.active .var-scope { color: #cbd5e1; }
+  .var-item .badges { display: flex; gap: 3px; margin-left: 4px; }
+  .badge {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-weight: 700;
+  }
+  .badge.a { background: var(--color-a); color: #001a33; }
+  .badge.b { background: var(--color-b); color: #2a1500; }
+  .badge.dim { background: #334155; color: #64748b; }
+  main {
+    padding: 14px 18px;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--muted);
+    text-align: center;
+    padding: 40px;
+  }
+  .empty-state h2 { color: var(--text); margin: 0 0 8px 0; }
+  .empty-state code { background: #1e293b; padding: 2px 6px; border-radius: 3px; color: var(--accent); }
+  .toolbar {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .pill {
+    background: #1e3a8a;
+    color: #bae6fd;
+    padding: 3px 8px;
+    border-radius: 12px;
+    font-size: 12px;
+  }
+  .chart-wrap {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    flex: 1;
+    min-height: 380px;
+    position: relative;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+  }
+  .stat-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    border-left: 4px solid var(--border);
+  }
+  .stat-card.a { border-left-color: var(--color-a); }
+  .stat-card.b { border-left-color: var(--color-b); }
+  .stat-card .label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat-card .value { font-size: 13px; margin-top: 4px; line-height: 1.6; }
+  .table-wrap {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    overflow: auto;
+    max-height: 280px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 5px 8px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { background: var(--panel-2); position: sticky; top: 0; }
+  tr:hover td { background: #1e293b; }
+  .convnote { font-size: 11px; color: #fbbf24; }
+  label.toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
+  select.unit-system {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 5px 7px;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>RSM Viewer</h1>
+    <div class="subtitle">Eclipse / IX Run Summary comparison tool</div>
+  </div>
+  <div class="file-loaders">
+    <div class="file-slot a">
+      <span class="label">File A</span>
+      <span class="name" id="nameA">— not loaded —</span>
+      <input type="file" id="fileInputA" accept=".RSM,.rsm,.txt" />
+      <button class="btn tiny" onclick="document.getElementById('fileInputA').click()">Load A</button>
+    </div>
+    <div class="file-slot b">
+      <span class="label">File B</span>
+      <span class="name" id="nameB">— not loaded —</span>
+      <input type="file" id="fileInputB" accept=".RSM,.rsm,.txt" />
+      <button class="btn tiny" onclick="document.getElementById('fileInputB').click()">Load B</button>
+    </div>
+    <div>
+      <span style="font-size:11px;color:var(--muted);margin-right:4px">Display units</span>
+      <select class="unit-system" id="unitSystem">
+        <option value="auto">Auto (match File A)</option>
+        <option value="field">Field (STB / MSCF / PSI)</option>
+        <option value="metric">Metric (SM3 / BARSA)</option>
+      </select>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <aside>
+    <div class="group-title">Filter variables</div>
+    <div class="filter-row">
+      <input type="text" id="searchInput" placeholder="Search by name, scope, unit..." />
+    </div>
+    <div class="filter-row">
+      <select id="scopeFilter"><option value="">All scopes</option></select>
+      <select id="nameFilter"><option value="">All names</option></select>
+    </div>
+    <div class="filter-row">
+      <select id="presenceFilter">
+        <option value="all">In any file</option>
+        <option value="both">In both A &amp; B</option>
+        <option value="a">Only in A</option>
+        <option value="b">Only in B</option>
+      </select>
+    </div>
+    <label class="toggle"><input type="checkbox" id="multiSelect" /> Multi-select (overlay multiple variables)</label>
+    <div class="group-title">Available variables (<span id="varCount">0</span>)</div>
+    <div class="var-list" id="varList">
+      <div style="padding: 12px; color: var(--muted); font-size: 12px;">Load File A and (optionally) File B to begin.</div>
+    </div>
+  </aside>
+
+  <main>
+    <div id="emptyState" class="empty-state">
+      <h2>Load one or two .RSM files to compare</h2>
+      <p>
+        Load <strong>File A</strong> and optionally <strong>File B</strong>.<br>
+        Both files will be plotted together for any variable they share.
+      </p>
+      <p style="font-size: 12px; max-width: 520px;">
+        If files use different unit systems (e.g. <code>STB/DAY</code> vs <code>SM3/DAY</code>),
+        values are converted on-the-fly to the target system. The original files are never modified.
+      </p>
+    </div>
+
+    <div id="resultArea" style="display:none; flex-direction: column; gap: 10px; flex: 1;">
+      <div class="toolbar">
+        <span id="selectionLabel" class="pill">No variable selected</span>
+        <button class="btn secondary tiny" onclick="exportCSV()">Download CSV</button>
+        <button class="btn secondary tiny" onclick="clearSelection()">Clear selection</button>
+        <label class="toggle"><input type="checkbox" id="logScale" onchange="rebuildChart()" /> Log Y-axis</label>
+        <label class="toggle"><input type="checkbox" id="usePoints" onchange="rebuildChart()" /> Show points</label>
+      </div>
+
+      <div class="chart-wrap">
+        <canvas id="chart"></canvas>
+      </div>
+
+      <div class="stats" id="statsBox"></div>
+
+      <div class="table-wrap">
+        <table id="dataTable"><thead></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+// =============================================================================
+// Constants
+// =============================================================================
+const FORTRAN_LEAD = 1;       // Each line starts with a Fortran carriage control char (space)
+const COL_WIDTH = 15;         // Each data column is 15 chars wide
+const MAX_TABLE_ROWS = 500;   // Limit data table for UI performance
+
+// =============================================================================
+// State
+// =============================================================================
+let parsedA = null;           // { variables, dates, rawDates, byKey } | null
+let parsedB = null;
+let chart = null;
+let selectedKeys = [];        // Active variable keys to plot (composite keys: NAME [SCOPE])
+
+// =============================================================================
+// RSM parsing
+// =============================================================================
+function sliceFixed(line, count) {
+  const cells = [];
+  for (let i = 0; i < count; i++) {
+    const start = FORTRAN_LEAD + i * COL_WIDTH;
+    cells.push(line.substring(start, start + COL_WIDTH).trim());
+  }
+  return cells;
+}
+
+function tokenize(line) {
+  return line.trim().split(/\s+/).filter(Boolean);
+}
+
+function parseDate(str) {
+  if (!str) return null;
+  const parts = str.split('/');
+  if (parts.length !== 3) return null;
+  const months = { Jan:0, Feb:1, Mar:2, Apr:3, May:4, Jun:5, Jul:6, Aug:7, Sep:8, Oct:9, Nov:10, Dec:11 };
+  const day = parseInt(parts[0], 10);
+  const mon = months[parts[1]];
+  const year = parseInt(parts[2], 10);
+  if (isNaN(day) || mon === undefined || isNaN(year)) return null;
+  return new Date(Date.UTC(year, mon, day));
+}
+
+function toNumber(s) {
+  if (s === '' || s === undefined || s === null) return null;
+  const n = Number(s);
+  return isNaN(n) ? null : n;
+}
+
+function parseRSM(text) {
+  const lines = text.split(/\r?\n/);
+  const sections = [];
+  let i = 0;
+  while (i < lines.length) {
+    const t = lines[i].trim();
+    if (t === '1') {
+      let j = i + 1;
+      while (j < lines.length && !lines[j].includes('---')) j++;
+      j++;
+      while (j < lines.length && !lines[j].includes('---')) j++;
+      j++;
+
+      const varLine = lines[j++] || '';
+      const unitLine = lines[j++] || '';
+      const scopeLine = lines[j++] || '';
+      const extraLine = lines[j++] || '';
+
+      let dataStart = j;
+      if (lines[dataStart] && lines[dataStart].includes('---')) dataStart++;
+
+      const varNames = tokenize(varLine);
+      const colCount = varNames.length;
+      if (colCount < 2) { i = dataStart; continue; }
+
+      const units = sliceFixed(unitLine, colCount);
+      const scopes = sliceFixed(scopeLine, colCount);
+      const extras = sliceFixed(extraLine, colCount);
+
+      const rows = [];
+      let k = dataStart;
+      while (k < lines.length) {
+        const line = lines[k];
+        const tt = line.trim();
+        if (tt === '1') break;
+        if (tt && !tt.includes('---')) {
+          const tokens = tokenize(line);
+          if (tokens.length === colCount) rows.push(tokens);
+        }
+        k++;
+      }
+      sections.push({ varNames, units, scopes, extras, rows });
+      i = k;
+    } else {
+      i++;
+    }
+  }
+  return mergeSections(sections);
+}
+
+function mergeSections(sections) {
+  const dateMap = new Map();
+  const rawDates = [];
+  const variables = [];
+  const byKey = new Map();
+
+  function ensureDateIndex(dateStr) {
+    if (dateMap.has(dateStr)) return dateMap.get(dateStr);
+    const idx = rawDates.length;
+    rawDates.push(dateStr);
+    dateMap.set(dateStr, idx);
+    return idx;
+  }
+
+  for (const sec of sections) {
+    const dateColIdx = sec.varNames.findIndex(v => v.toUpperCase() === 'DATE');
+    const startCol = dateColIdx >= 0 ? dateColIdx + 1 : 1;
+    const sectionRowToDateIdx = sec.rows.map(r => {
+      const dateStr = dateColIdx >= 0 ? r[dateColIdx] : r[0];
+      return ensureDateIndex(dateStr);
+    });
+
+    for (let c = startCol; c < sec.varNames.length; c++) {
+      const name = sec.varNames[c];
+      const scope = sec.scopes[c] || '';
+      const unit = sec.units[c] || '';
+      const extra = sec.extras[c] || '';
+      let key = scope ? `${name} [${scope}]` : name;
+      if (byKey.has(key)) {
+        const existing = byKey.get(key);
+        if (existing.unit !== unit || existing.extra !== extra) {
+          key = extra ? `${name} [${scope}] (${extra})` : `${name} [${scope}] #${variables.length}`;
+        }
+      }
+      let v = byKey.get(key);
+      if (!v) {
+        v = { key, name, scope, unit, extra, values: [] };
+        byKey.set(key, v);
+        variables.push(v);
+      }
+      for (let r = 0; r < sec.rows.length; r++) {
+        const dIdx = sectionRowToDateIdx[r];
+        while (v.values.length <= dIdx) v.values.push(null);
+        v.values[dIdx] = toNumber(sec.rows[r][c]);
+      }
+    }
+  }
+
+  for (const v of variables) {
+    while (v.values.length < rawDates.length) v.values.push(null);
+  }
+
+  const dates = rawDates.map(parseDate);
+  return { variables, dates, rawDates, byKey };
+}
+
+// =============================================================================
+// Unit conversion engine
+// =============================================================================
+//
+// Strategy: Each Eclipse-style variable has a 1-letter prefix (F/W/G/R/B/C)
+// followed by a phase indicator (O=oil, W=water, G=gas, L=liquid) and a type
+// suffix (PR/PT/PP/IR/IT/CT/GR/etc.). We use this to attribute a phase to
+// each side of a composite unit like MSCF/STB so SM3 can be correctly
+// disambiguated as either liquid or gas standard cubic meters.
+// =============================================================================
+
+// Known compound ratio variable suffixes (after the prefix letter).
+const COMPOUND_RATIO_SUFFIXES = {
+  GOR: { num: 'gas',    den: 'oil'    },
+  OGR: { num: 'oil',    den: 'gas'    },
+  GLR: { num: 'gas',    den: 'liquid' },
+  LGR: { num: 'liquid', den: 'gas'    },
+  GWR: { num: 'gas',    den: 'water'  },
+  WGR: { num: 'water',  den: 'gas'    },
+  OWR: { num: 'oil',    den: 'water'  },
+  WOR: { num: 'water',  den: 'oil'    },
+  OLR: { num: 'oil',    den: 'liquid' },
+  LOR: { num: 'liquid', den: 'oil'    },
+  WLR: { num: 'water',  den: 'liquid' },
+  LWR: { num: 'liquid', den: 'water'  },
+  WCT: { num: 'water',  den: 'liquid' }, // water cut
+  OCT: { num: 'oil',    den: 'liquid' },
+  GCT: { num: 'gas',    den: 'liquid' },
+};
+
+const PHASE_FROM_LETTER = { O: 'oil', W: 'water', G: 'gas', L: 'liquid' };
+
+// Returns { num: phase|null, den: phase|null }
+function inferPhases(varName) {
+  if (!varName) return { num: null, den: null };
+  const u = varName.toUpperCase();
+
+  if (u === 'YEARS' || u === 'TIME' || u === 'DAYS' || u === 'TCPU' || u.startsWith('TCPU')) {
+    return { num: null, den: null };
+  }
+
+  // Strip leading prefix letter (F/W/G/R/B/C/A) - but only if at least 4 chars
+  // (compound ratios are 3 letters after the prefix, e.g., FGOR -> GOR).
+  let suffix = u;
+  if (u.length >= 4 && /^[FWGRBCA]/.test(u)) {
+    suffix = u.substring(1);
+  }
+  if (COMPOUND_RATIO_SUFFIXES[suffix]) return COMPOUND_RATIO_SUFFIXES[suffix];
+
+  // Standard: 2nd letter of full keyword is phase.
+  if (u.length >= 2 && /^[FWGRBCA]/.test(u)) {
+    const ph = PHASE_FROM_LETTER[u.charAt(1)];
+    if (ph) return { num: ph, den: null };
+  }
+  return { num: null, den: null };
+}
+
+// Volume unit conversion factors *to a chosen target system per phase*.
+// Liquid SM3 == 1 m3 (= 6.28981 STB); Gas SM3 == 1 m3 at standard conditions
+// (= 0.0353147 MSCF). Same alphabetic token ("SM3") - context disambiguates.
+const VOLUME_TOKENS = {
+  // alias -> { phase: 'liquid'|'gas'|'any', stdUnit }
+  STB:  { phase: 'liquid' },
+  BBL:  { phase: 'liquid' },
+  M3:   { phase: 'any'    },
+  SM3:  { phase: 'any'    },
+  RB:   { phase: 'liquid' }, // reservoir barrel (kept as-is; we don't convert these)
+  RM3:  { phase: 'liquid' },
+  SCF:  { phase: 'gas'    },
+  MSCF: { phase: 'gas'    },
+  MMSCF:{ phase: 'gas'    },
+  SCM:  { phase: 'gas'    }, // standard cubic metre (gas alias)
+};
+
+const TIME_TOKENS = { DAY: 1, DAYS: 1, HR: 1/24, HOUR: 1/24, HOURS: 1/24, YR: 365.25, YEAR: 365.25, YEARS: 365.25, MIN: 1/(24*60) };
+
+const PRESSURE_TOKENS = { PSI: 'psi', PSIA: 'psi', PSIG: 'psi', BAR: 'bar', BARS: 'bar', BARSA: 'bar', BARG: 'bar', ATM: 'bar', KPA: 'bar', PA: 'bar', MPA: 'bar' };
+// Pressure conversion to bar
+const PRESSURE_TO_BAR = { psi: 0.0689476, bar: 1 };
+// We only handle psi <-> bar pairs; offset units (gauge vs absolute) treated as same magnitude here.
+
+// Convert a single volume token to a different unit, given phase context.
+// Returns { factor, target } - multiplier and resulting unit string.
+function convertVolumeToken(token, phase, targetSystem) {
+  const t = token.toUpperCase();
+  const meta = VOLUME_TOKENS[t];
+  if (!meta) return null;
+  // Resolve the target unit per phase and target system
+  const isField = targetSystem === 'field';
+  const isMetric = targetSystem === 'metric';
+
+  if (phase === 'gas') {
+    // Field: MSCF; Metric: SM3
+    const sourceInMscf = (
+      t === 'MSCF' ? 1 :
+      t === 'SCF'  ? 0.001 :
+      t === 'MMSCF'? 1000 :
+      t === 'SM3'  ? 0.0353147 :
+      t === 'M3'   ? 0.0353147 :
+      t === 'SCM'  ? 0.0353147 :
+      null
+    );
+    if (sourceInMscf === null) return null;
+    if (isField)  return { factor: sourceInMscf,                       target: 'MSCF' };
+    if (isMetric) return { factor: sourceInMscf * 28.3168,              target: 'SM3'  };
+  }
+  if (phase === 'liquid' || phase === 'oil' || phase === 'water') {
+    // Field: STB; Metric: SM3
+    const sourceInStb = (
+      t === 'STB' ? 1 :
+      t === 'BBL' ? 1 :
+      t === 'SM3' ? 6.28981 :
+      t === 'M3'  ? 6.28981 :
+      t === 'RB'  ? 1 :
+      t === 'RM3' ? 6.28981 :
+      null
+    );
+    if (sourceInStb === null) return null;
+    if (isField)  return { factor: sourceInStb,                       target: 'STB' };
+    if (isMetric) return { factor: sourceInStb * 0.158987,              target: 'SM3' };
+  }
+  return null;
+}
+
+// Parse a unit string (e.g., "MSCF/STB" or "STB/DAY") into numerator/denominator
+function splitUnit(unit) {
+  if (!unit) return { num: '', den: '' };
+  const parts = unit.split('/');
+  if (parts.length === 1) return { num: parts[0].trim(), den: '' };
+  return { num: parts[0].trim(), den: parts.slice(1).join('/').trim() };
+}
+
+// Resolve "auto" target unit system: derive from File A's variable when
+// both files are present, otherwise no conversion (Field as a default).
+function resolveTargetSystem(systemSetting, varName, sourceUnit) {
+  if (systemSetting === 'field' || systemSetting === 'metric') return systemSetting;
+  // 'auto' - pick based on a plausible guess from File A's unit if available
+  if (parsedA) {
+    const a = parsedA.byKey.get(/* we don't know the key here, caller passes it */ null);
+    // The caller resolves the target system per series, so 'auto' here means
+    // prefer the unit of the same variable in File A. The conversion routine
+    // gets a sentinel target system 'auto' and we just return 'field' fallback
+    // if no specific guidance is given.
+  }
+  return 'field';
+}
+
+// Determine target system that converges everything to a chosen *base unit string*.
+// When systemSetting === 'auto', we use File A's unit for the variable as the canonical
+// target (so File B is converted to File A's units). If File A does not contain the
+// variable, we fall back to whatever target system File B's unit appears to be in.
+function resolveTargetUnitForVariable(systemSetting, key) {
+  // returns { system: 'field'|'metric'|'as-is', baseUnit: string|null }
+  if (systemSetting === 'field' || systemSetting === 'metric') {
+    return { system: systemSetting, baseUnit: null };
+  }
+  // auto
+  const a = parsedA && parsedA.byKey.get(key);
+  if (a) return { system: detectSystemFromUnit(a.unit, key), baseUnit: a.unit };
+  const b = parsedB && parsedB.byKey.get(key);
+  if (b) return { system: detectSystemFromUnit(b.unit, key), baseUnit: b.unit };
+  return { system: 'field', baseUnit: null };
+}
+
+function detectSystemFromUnit(unit, key) {
+  if (!unit) return 'field';
+  const u = unit.toUpperCase();
+  if (u.includes('SM3') || u.includes('BAR') || u === 'M3' || u.includes('M3')) return 'metric';
+  return 'field';
+}
+
+// Main: convert a value from sourceUnit to a target unit system, given
+// the variable name (used for phase inference). Returns { value, unit, converted }.
+function convertValue(value, sourceUnit, varName, targetSystem) {
+  if (value == null || sourceUnit === '' || sourceUnit === '-' || sourceUnit == null) {
+    return { value, unit: sourceUnit || '', converted: false };
+  }
+  if (targetSystem === 'as-is') return { value, unit: sourceUnit, converted: false };
+
+  const phases = inferPhases(varName);
+  const { num, den } = splitUnit(sourceUnit);
+
+  const numConv = applyTokenConversion(num, phases.num, targetSystem);
+  const denConv = den ? applyTokenConversion(den, phases.den, targetSystem) : { factor: 1, target: '' };
+
+  const factor = numConv.factor / denConv.factor;
+  const newUnit = denConv.target ? `${numConv.target}/${denConv.target}` : numConv.target;
+  const converted = newUnit !== sourceUnit;
+  return { value: value * factor, unit: newUnit, converted };
+}
+
+// Apply conversion to a single token (numerator OR denominator).
+function applyTokenConversion(token, phase, targetSystem) {
+  if (!token) return { factor: 1, target: '' };
+  const t = token.toUpperCase();
+
+  // Time tokens are not affected by field/metric switch
+  if (TIME_TOKENS[t] !== undefined) return { factor: 1, target: token };
+
+  // Pressure tokens
+  if (PRESSURE_TOKENS[t]) {
+    const isField = targetSystem === 'field';
+    const isMetric = targetSystem === 'metric';
+    const srcKind = PRESSURE_TOKENS[t];
+    if (isField) {
+      if (srcKind === 'psi') return { factor: 1, target: 'PSI' };
+      if (srcKind === 'bar') return { factor: 14.5038, target: 'PSI' };
+    }
+    if (isMetric) {
+      if (srcKind === 'psi') return { factor: 0.0689476, target: 'BARSA' };
+      if (srcKind === 'bar') return { factor: 1, target: 'BARSA' };
+    }
+    return { factor: 1, target: token };
+  }
+
+  // Volume tokens (need phase)
+  if (VOLUME_TOKENS[t]) {
+    const usePhase = phase || VOLUME_TOKENS[t].phase;
+    if (usePhase && usePhase !== 'any') {
+      const conv = convertVolumeToken(t, usePhase, targetSystem);
+      if (conv) return conv;
+    }
+    return { factor: 1, target: token };
+  }
+
+  // Unknown token - pass through as identity
+  return { factor: 1, target: token };
+}
+
+// Convenience: convert an entire variable series to the target unit. Returns { values, unit, converted, sourceUnit }.
+function convertSeries(parsed, key, systemSetting) {
+  if (!parsed) return null;
+  const v = parsed.byKey.get(key);
+  if (!v) return null;
+  const target = resolveTargetUnitForVariable(systemSetting, key);
+  const sourceUnit = v.unit || '';
+  let factor = 1;
+  let unit = sourceUnit;
+  let converted = false;
+
+  if (target.system === 'field' || target.system === 'metric') {
+    // Convert to that system
+    const conv = convertValue(1, sourceUnit, v.name, target.system);
+    factor = conv.value;
+    unit = conv.unit;
+    converted = conv.converted;
+  } else if (target.baseUnit && sourceUnit && target.baseUnit !== sourceUnit) {
+    // Auto: convert via the detected system of the baseUnit
+    const sys = detectSystemFromUnit(target.baseUnit, key);
+    const conv = convertValue(1, sourceUnit, v.name, sys);
+    factor = conv.value;
+    unit = conv.unit;
+    converted = conv.converted;
+  }
+
+  const values = v.values.map(x => x == null ? null : x * factor);
+  return { values, unit, converted, sourceUnit, name: v.name, scope: v.scope, key };
+}
+
+// =============================================================================
+// UI
+// =============================================================================
+const $ = id => document.getElementById(id);
+
+$('fileInputA').addEventListener('change', async (e) => loadFile(e.target.files[0], 'A'));
+$('fileInputB').addEventListener('change', async (e) => loadFile(e.target.files[0], 'B'));
+$('searchInput').addEventListener('input', renderVarList);
+$('scopeFilter').addEventListener('change', renderVarList);
+$('nameFilter').addEventListener('change', renderVarList);
+$('presenceFilter').addEventListener('change', renderVarList);
+$('unitSystem').addEventListener('change', () => { rebuildChart(); });
+$('multiSelect').addEventListener('change', () => {
+  if (!$('multiSelect').checked && selectedKeys.length > 1) {
+    selectedKeys = selectedKeys.slice(0, 1);
+    rebuildChart();
+  }
+  renderVarList();
+});
+
+async function loadFile(f, slot) {
+  if (!f) return;
+  const nameEl = slot === 'A' ? $('nameA') : $('nameB');
+  nameEl.textContent = `Loading ${f.name}...`;
+  try {
+    const text = await f.text();
+    const parsed = parseRSM(text);
+    if (slot === 'A') parsedA = parsed; else parsedB = parsed;
+    nameEl.textContent = `${f.name} • ${parsed.variables.length} vars • ${parsed.dates.length} steps`;
+    nameEl.title = f.name;
+    populateFilters();
+    renderVarList();
+    if (selectedKeys.length === 0) {
+      // Auto-select the first variable that has data in the loaded file
+      const v = parsed.variables.find(x => x.values.some(y => y != null && y !== 0)) || parsed.variables[0];
+      if (v) selectedKeys = [v.key];
+    }
+    $('emptyState').style.display = 'none';
+    $('resultArea').style.display = 'flex';
+    rebuildChart();
+    renderVarList();
+  } catch (err) {
+    console.error(err);
+    alert(`Failed to parse ${f.name}: ${err.message}`);
+    nameEl.textContent = `Error loading ${f.name}`;
+  }
+}
+
+function combinedVariables() {
+  // Deduplicate by key, preserving first-seen order. Returns list of
+  // { key, name, scope, unitA, unitB, inA, inB }.
+  const map = new Map();
+  function add(parsed, slot) {
+    if (!parsed) return;
+    for (const v of parsed.variables) {
+      let entry = map.get(v.key);
+      if (!entry) {
+        entry = { key: v.key, name: v.name, scope: v.scope, unitA: null, unitB: null, inA: false, inB: false };
+        map.set(v.key, entry);
+      }
+      if (slot === 'A') { entry.inA = true; entry.unitA = v.unit; }
+      else              { entry.inB = true; entry.unitB = v.unit; }
+    }
+  }
+  add(parsedA, 'A');
+  add(parsedB, 'B');
+  return [...map.values()];
+}
+
+function populateFilters() {
+  const all = combinedVariables();
+  const scopes = new Set();
+  const names = new Set();
+  all.forEach(v => {
+    if (v.scope) scopes.add(v.scope);
+    names.add(v.name);
+  });
+  $('scopeFilter').innerHTML = '<option value="">All scopes</option>' + [...scopes].sort().map(s => `<option value="${escapeHTML(s)}">${escapeHTML(s)}</option>`).join('');
+  $('nameFilter').innerHTML = '<option value="">All names</option>' + [...names].sort().map(s => `<option value="${escapeHTML(s)}">${escapeHTML(s)}</option>`).join('');
+}
+
+function renderVarList() {
+  const all = combinedVariables();
+  if (!all.length) {
+    $('varList').innerHTML = '<div style="padding:12px;color:var(--muted);font-size:12px;">Load File A and (optionally) File B to begin.</div>';
+    $('varCount').textContent = '0';
+    return;
+  }
+
+  const search = $('searchInput').value.trim().toLowerCase();
+  const scopeFilter = $('scopeFilter').value;
+  const nameFilter = $('nameFilter').value;
+  const presence = $('presenceFilter').value;
+  const multi = $('multiSelect').checked;
+
+  const filtered = all.filter(v => {
+    if (scopeFilter && v.scope !== scopeFilter) return false;
+    if (nameFilter && v.name !== nameFilter) return false;
+    if (presence === 'both' && !(v.inA && v.inB)) return false;
+    if (presence === 'a' && (!v.inA || v.inB)) return false;
+    if (presence === 'b' && (!v.inB || v.inA)) return false;
+    if (search) {
+      const hay = `${v.name} ${v.scope} ${v.unitA||''} ${v.unitB||''}`.toLowerCase();
+      if (!hay.includes(search)) return false;
+    }
+    return true;
+  });
+
+  $('varCount').textContent = `${filtered.length} / ${all.length}`;
+
+  const list = $('varList');
+  list.innerHTML = '';
+  for (const v of filtered) {
+    const row = document.createElement('div');
+    row.className = 'var-item' + (selectedKeys.includes(v.key) ? ' active' : '');
+    const unitText = (() => {
+      if (v.inA && v.inB) {
+        return v.unitA === v.unitB ? (v.unitA || '-') : `${v.unitA||'-'} / ${v.unitB||'-'}`;
+      }
+      return v.inA ? (v.unitA || '-') : (v.unitB || '-');
+    })();
+    row.innerHTML = `
+      ${multi ? `<input type="checkbox" ${selectedKeys.includes(v.key) ? 'checked' : ''} />` : ''}
+      <span class="var-name">${escapeHTML(v.name)}</span>
+      <span class="var-scope">${escapeHTML(v.scope)}</span>
+      <span class="var-unit" style="color:var(--accent);font-size:11px">${escapeHTML(unitText)}</span>
+      <span class="badges">
+        <span class="badge ${v.inA ? 'a' : 'dim'}" title="${v.inA ? 'Present in File A' : 'Not in File A'}">A</span>
+        <span class="badge ${v.inB ? 'b' : 'dim'}" title="${v.inB ? 'Present in File B' : 'Not in File B'}">B</span>
+      </span>
+    `;
+    row.addEventListener('click', (e) => {
+      if (multi) {
+        const cb = row.querySelector('input[type=checkbox]');
+        if (e.target !== cb) cb.checked = !cb.checked;
+        const checked = cb.checked;
+        if (checked) {
+          if (!selectedKeys.includes(v.key)) selectedKeys.push(v.key);
+        } else {
+          selectedKeys = selectedKeys.filter(k => k !== v.key);
+        }
+      } else {
+        selectedKeys = [v.key];
+      }
+      renderVarList();
+      rebuildChart();
+    });
+    list.appendChild(row);
+  }
+  if (filtered.length === 0) {
+    list.innerHTML = '<div style="padding:12px;color:var(--muted);font-size:12px;">No variables match the filters.</div>';
+  }
+}
+
+function escapeHTML(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// Color palette - one hue per selected variable (used when overlaying multiple variables).
+// Within a hue: File A = solid, File B = dashed. Same hue across files for the same variable.
+const HUE_PALETTE = [
+  '#38bdf8','#22d3ee','#34d399','#fbbf24','#f472b6','#a78bfa',
+  '#f87171','#84cc16','#e879f9','#60a5fa','#facc15','#fb923c'
+];
+
+function getColorPair(idx) {
+  const base = HUE_PALETTE[idx % HUE_PALETTE.length];
+  // For File A: solid base; File B: same base, dashed and slightly darkened by alpha mixing
+  return { a: base, b: base };
+}
+
+function rebuildChart() {
+  if (!parsedA && !parsedB) return;
+  const ctx = $('chart').getContext('2d');
+  if (chart) { chart.destroy(); chart = null; }
+
+  const systemSetting = $('unitSystem').value;
+  const datasets = [];
+  const tablePlan = []; // [{ key, varName, scope, slot:'A'|'B', series, unit, sourceUnit, converted }]
+
+  selectedKeys.forEach((key, idx) => {
+    const pair = getColorPair(idx);
+    // File A series
+    const sa = convertSeries(parsedA, key, systemSetting);
+    if (sa) {
+      datasets.push(buildDataset(sa, parsedA, pair.a, false, 'A'));
+      tablePlan.push({ slot: 'A', ...sa });
+    }
+    // File B series
+    const sb = convertSeries(parsedB, key, systemSetting);
+    if (sb) {
+      datasets.push(buildDataset(sb, parsedB, pair.b, true, 'B'));
+      tablePlan.push({ slot: 'B', ...sb });
+    }
+  });
+
+  // Selection summary
+  if (selectedKeys.length === 0) {
+    $('selectionLabel').textContent = 'No variable selected';
+  } else if (selectedKeys.length === 1) {
+    const k = selectedKeys[0];
+    const sa = parsedA && parsedA.byKey.get(k);
+    const sb = parsedB && parsedB.byKey.get(k);
+    const v = sa || sb;
+    const both = (sa && sb);
+    $('selectionLabel').textContent = `${v.name}${v.scope ? ' [' + v.scope + ']' : ''}${both ? ' • A & B' : (sa ? ' • A only' : ' • B only')}`;
+  } else {
+    $('selectionLabel').textContent = `${selectedKeys.length} variables overlaid`;
+  }
+
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: { datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      interaction: { mode: 'nearest', axis: 'x', intersect: false },
+      plugins: {
+        legend: { labels: { color: '#e2e8f0' } },
+        tooltip: {
+          callbacks: {
+            title: (items) => items.length ? new Date(items[0].parsed.x).toUTCString().slice(0,16) : ''
+          }
+        }
+      },
+      scales: {
+        x: {
+          type: 'time',
+          time: { unit: 'year', tooltipFormat: 'dd MMM yyyy' },
+          ticks: { color: '#cbd5e1' },
+          grid: { color: 'rgba(148, 163, 184, 0.15)' }
+        },
+        y: {
+          type: $('logScale').checked ? 'logarithmic' : 'linear',
+          ticks: { color: '#cbd5e1' },
+          grid: { color: 'rgba(148, 163, 184, 0.15)' }
+        }
+      }
+    }
+  });
+
+  renderStats(tablePlan);
+  renderTable(tablePlan);
+}
+
+function buildDataset(series, parsed, color, dashed, slot) {
+  const labelExtra = series.converted ? ` (${series.sourceUnit} → ${series.unit})` : '';
+  return {
+    label: `[${slot}] ${series.name}${series.scope ? ' [' + series.scope + ']' : ''}${series.unit ? ' (' + series.unit + ')' : ''}${labelExtra}`,
+    data: parsed.dates.map((d, i) => ({ x: d, y: series.values[i] })),
+    borderColor: color,
+    backgroundColor: color + '33',
+    borderWidth: 2,
+    borderDash: dashed ? [6, 4] : [],
+    pointRadius: $('usePoints').checked ? 2.5 : 0,
+    pointHoverRadius: 4,
+    tension: 0.05,
+    spanGaps: true
+  };
+}
+
+function renderStats(plan) {
+  const box = $('statsBox');
+  box.innerHTML = '';
+  if (!plan.length) return;
+  for (const item of plan) {
+    const nums = item.values.filter(x => x != null);
+    const min = nums.length ? Math.min(...nums) : null;
+    const max = nums.length ? Math.max(...nums) : null;
+    const last = nums.length ? nums[nums.length - 1] : null;
+    const first = nums.length ? nums[0] : null;
+    const mean = nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
+
+    const card = document.createElement('div');
+    card.className = `stat-card ${item.slot.toLowerCase()}`;
+    const convNote = item.converted ? `<div class="convnote">converted from ${escapeHTML(item.sourceUnit)} → ${escapeHTML(item.unit)}</div>` : '';
+    card.innerHTML = `
+      <div class="label">[${item.slot}] ${escapeHTML(item.name)}${item.scope ? ' [' + escapeHTML(item.scope) + ']' : ''}</div>
+      <div class="value">
+        unit: <span style="color:var(--accent)">${escapeHTML(item.unit || '-')}</span>
+        ${convNote}
+        first: ${formatNum(first)}<br>
+        last: ${formatNum(last)}<br>
+        min: ${formatNum(min)} • max: ${formatNum(max)}<br>
+        mean: ${formatNum(mean)}
+      </div>
+    `;
+    box.appendChild(card);
+  }
+}
+
+function formatNum(n) {
+  if (n === null || n === undefined) return '—';
+  if (n === 0) return '0';
+  const abs = Math.abs(n);
+  if (abs >= 1e6 || abs < 1e-3) return n.toExponential(4);
+  return Number(n.toPrecision(6)).toString();
+}
+
+function renderTable(plan) {
+  const thead = $('dataTable').querySelector('thead');
+  const tbody = $('dataTable').querySelector('tbody');
+  thead.innerHTML = '';
+  tbody.innerHTML = '';
+  if (!plan.length) return;
+
+  // Use the date axis from whichever file has data; prefer File A's dates.
+  const referenceParsed = parsedA || parsedB;
+  const total = referenceParsed.dates.length;
+
+  const headerRow = document.createElement('tr');
+  let html = '<th>Date</th>';
+  for (const item of plan) {
+    html += `<th>[${item.slot}] ${escapeHTML(item.name)}${item.scope ? ' [' + escapeHTML(item.scope) + ']' : ''}<br><span style="color:var(--accent);font-weight:normal;font-size:11px">${escapeHTML(item.unit||'-')}</span></th>`;
+  }
+  headerRow.innerHTML = html;
+  thead.appendChild(headerRow);
+
+  const stride = Math.max(1, Math.ceil(total / MAX_TABLE_ROWS));
+  // For File A series we use parsedA's date index; for File B series we need to align.
+  // To keep things simple, we render rows from referenceParsed and look up B values by date string.
+  const bDateIndex = parsedB ? new Map(parsedB.rawDates.map((d, i) => [d, i])) : null;
+  const aDateIndex = parsedA ? new Map(parsedA.rawDates.map((d, i) => [d, i])) : null;
+
+  function rowAt(i) {
+    const tr = document.createElement('tr');
+    const dateStr = referenceParsed.rawDates[i];
+    let row = `<td>${dateStr}</td>`;
+    for (const item of plan) {
+      let val = null;
+      if (item.slot === 'A' && aDateIndex) {
+        const idx = aDateIndex.get(dateStr);
+        if (idx != null) val = item.values[idx];
+      } else if (item.slot === 'B' && bDateIndex) {
+        const idx = bDateIndex.get(dateStr);
+        if (idx != null) val = item.values[idx];
+      }
+      row += `<td>${formatNum(val)}</td>`;
+    }
+    tr.innerHTML = row;
+    return tr;
+  }
+
+  for (let i = 0; i < total; i += stride) tbody.appendChild(rowAt(i));
+  if ((total - 1) % stride !== 0) tbody.appendChild(rowAt(total - 1));
+}
+
+function clearSelection() {
+  selectedKeys = [];
+  rebuildChart();
+  renderVarList();
+}
+
+function exportCSV() {
+  if (!selectedKeys.length || (!parsedA && !parsedB)) {
+    alert('Select at least one variable first.');
+    return;
+  }
+  const systemSetting = $('unitSystem').value;
+  const referenceParsed = parsedA || parsedB;
+  const aIdx = parsedA ? new Map(parsedA.rawDates.map((d, i) => [d, i])) : null;
+  const bIdx = parsedB ? new Map(parsedB.rawDates.map((d, i) => [d, i])) : null;
+
+  const cols = [];
+  for (const key of selectedKeys) {
+    const sa = convertSeries(parsedA, key, systemSetting);
+    if (sa) cols.push({ slot: 'A', ...sa });
+    const sb = convertSeries(parsedB, key, systemSetting);
+    if (sb) cols.push({ slot: 'B', ...sb });
+  }
+
+  const headers = ['DATE', ...cols.map(c => `${c.slot}_${c.name}${c.scope?'_'+c.scope:''}_${(c.unit||'').replace(/\//g,'_per_')}`)];
+  const lines = [headers.join(',')];
+  for (let i = 0; i < referenceParsed.dates.length; i++) {
+    const dateStr = referenceParsed.rawDates[i];
+    const row = [dateStr];
+    for (const c of cols) {
+      let v = null;
+      if (c.slot === 'A' && aIdx) {
+        const ix = aIdx.get(dateStr);
+        if (ix != null) v = c.values[ix];
+      } else if (c.slot === 'B' && bIdx) {
+        const ix = bIdx.get(dateStr);
+        if (ix != null) v = c.values[ix];
+      }
+      row.push(v ?? '');
+    }
+    lines.push(row.join(','));
+  }
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'rsm_compare_export.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+</script>
+</body>
+</html>
